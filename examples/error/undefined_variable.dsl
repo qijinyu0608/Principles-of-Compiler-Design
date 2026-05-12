@@ -1,0 +1,2 @@
+SET_COLOR(255, 0, 0);
+CIRCLE(100, 100, radius);

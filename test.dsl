@@ -1,0 +1,53 @@
+# sky sun
+SET_COLOR(255, 180, 0);
+CIRCLE(680, 90, 45);
+
+# cloud
+SET_COLOR(120, 170, 220);
+CIRCLE(120, 80, 28);
+CIRCLE(155, 70, 35);
+CIRCLE(195, 82, 28);
+ELLIPSE(158, 92, 90, 24);
+
+# ground
+SET_COLOR(50, 160, 80);
+LINE(0, 430, 800, 430);
+
+# house wall
+SET_COLOR(180, 80, 40);
+RECT(260, 250, 220, 180);
+
+# roof
+SET_COLOR(160, 40, 40);
+POLYGON(230, 250, 370, 145, 510, 250);
+
+# door
+SET_COLOR(100, 55, 25);
+RECT(340, 335, 60, 95);
+
+# windows
+SET_COLOR(40, 130, 210);
+RECT(285, 285, 50, 45);
+RECT(405, 285, 50, 45);
+
+# tree trunk
+SET_COLOR(110, 70, 35);
+RECT(590, 300, 35, 130);
+
+# tree crown
+SET_COLOR(20, 130, 60);
+CIRCLE(608, 250, 65);
+CIRCLE(560, 285, 45);
+CIRCLE(655, 285, 45);
+
+# path
+SET_COLOR(150, 120, 80);
+POLYGON(350, 430, 395, 430, 470, 600, 260, 600);
+
+# small rotated decoration
+PUSH;
+TRANSLATE(370, 205);
+ROTATE(20);
+SET_COLOR(255, 220, 60);
+RECT(-30, -10, 60, 20);
+POP;
