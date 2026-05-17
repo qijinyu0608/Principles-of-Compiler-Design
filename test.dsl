@@ -1,50 +1,50 @@
-# sky sun
+# 天空太阳。
 SET_COLOR(255, 180, 0);
 CIRCLE(680, 90, 45);
 
-# cloud
+# 云朵。
 SET_COLOR(120, 170, 220);
 CIRCLE(120, 80, 28);
 CIRCLE(155, 70, 35);
 CIRCLE(195, 82, 28);
 ELLIPSE(158, 92, 90, 24);
 
-# ground
+# 地面。
 SET_COLOR(50, 160, 80);
 LINE(0, 430, 800, 430);
 
-# house wall
+# 房屋墙体。
 SET_COLOR(180, 80, 40);
 RECT(260, 250, 220, 180);
 
-# roof
+# 屋顶。
 SET_COLOR(160, 40, 40);
 POLYGON(230, 250, 370, 145, 510, 250);
 
-# door
+# 门。
 SET_COLOR(100, 55, 25);
 RECT(340, 335, 60, 95);
 
-# windows
+# 窗户。
 SET_COLOR(40, 130, 210);
 RECT(285, 285, 50, 45);
 RECT(405, 285, 50, 45);
 
-# tree trunk
+# 树干。
 SET_COLOR(110, 70, 35);
 RECT(590, 300, 35, 130);
 
-# tree crown
+# 树冠。
 SET_COLOR(20, 130, 60);
 CIRCLE(608, 250, 65);
 CIRCLE(560, 285, 45);
 CIRCLE(655, 285, 45);
 
-# path
+# 小路。
 SET_COLOR(150, 120, 80);
 POLYGON(350, 430, 395, 430, 470, 600, 260, 600);
 
-# small rotated decoration
+# 旋转装饰。
 PUSH;
 TRANSLATE(370, 205);
 ROTATE(20);

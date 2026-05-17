@@ -1,3 +1,9 @@
+// 本文件集中实现绘图语言解释器的共享核心：
+// 1. AST 和 token 的文本输出，便于展示词法/语法分析结果；
+// 2. 手写前端与 Flex/Bison 前端的统一分发入口；
+// 3. 语义检查，包括变量、表达式、颜色、图形参数和变换栈；
+// 4. 解释执行，将合法 AST 转成绘图场景；
+// 5. 矩阵变换和 SVG 渲染。
 #include "frontend.hpp"
 #include "runtime.hpp"
 
@@ -14,11 +20,13 @@ using namespace std;
 namespace drawlang {
 namespace {
 
+// 生成缩进空格，供 AST dump 使用。
 string indentText(int indent) {
     return string(indent, ' ');
 }
 
-string dumpArgs(const vector<ExprPtr>& args, int indent) {
+// 统一输出表达式参数列表。
+string dumpExpressionList(const vector<ExprPtr>& args, int indent) {
     ostringstream out;
     for (const auto& arg : args) {
         out << arg->dump(indent + 2) << "\n";
@@ -26,13 +34,16 @@ string dumpArgs(const vector<ExprPtr>& args, int indent) {
     return out.str();
 }
 
+// 表达式求值结果，ok 表示是否可继续检查。
 struct EvalResult {
     double value = 0.0;
     bool ok = true;
 };
 
+// 内部语义检查器，保存变量表和变换栈深度。
 class SemanticChecker {
 public:
+    // 顺序检查每条语句。
     vector<Diagnostic> run(const Program& program) {
         for (const auto& stmt : program.statements) {
             checkStmt(*stmt);
@@ -45,10 +56,12 @@ private:
     vector<Diagnostic> diagnostics;
     int transform_stack_depth = 1;
 
+    // 记录一条语义错误。
     void addDiagnostic(const string& message, SourceLocation location) {
         diagnostics.push_back({"semantic", message, location});
     }
 
+    // 尝试在语义阶段计算表达式。
     EvalResult eval(const Expr& expr) {
         if (const auto* number = dynamic_cast<const NumberExpr*>(&expr)) {
             return {number->value, isfinite(number->value)};
@@ -106,7 +119,8 @@ private:
         return {0.0, false};
     }
 
-    vector<EvalResult> evalArgs(const vector<ExprPtr>& args) {
+    // 批量计算参数，便于检查图形/变换。
+    vector<EvalResult> evalArguments(const vector<ExprPtr>& args) {
         vector<EvalResult> results;
         results.reserve(args.size());
         for (const auto& arg : args) {
@@ -115,10 +129,11 @@ private:
         return results;
     }
 
+    // 检查图形参数数量和取值范围。
     void checkShape(const ShapeStmt& stmt) {
-        const auto values = evalArgs(stmt.args);
-        for (const auto& value : values) {
-            if (!value.ok) {
+        const auto values = evalArguments(stmt.args);
+        for (const auto& result : values) {
+            if (!result.ok) {
                 return;
             }
         }
@@ -167,10 +182,11 @@ private:
         }
     }
 
+    // 检查变换参数数量和有效性。
     void checkTransform(const TransformStmt& stmt) {
-        const auto values = evalArgs(stmt.args);
-        for (const auto& value : values) {
-            if (!value.ok) {
+        const auto values = evalArguments(stmt.args);
+        for (const auto& result : values) {
+            if (!result.ok) {
                 return;
             }
         }
@@ -196,6 +212,7 @@ private:
         }
     }
 
+    // 按具体语句类型执行语义检查。
     void checkStmt(const Stmt& stmt) {
         if (const auto* let_stmt = dynamic_cast<const LetStmt*>(&stmt)) {
             const auto value = eval(*let_stmt->value);
@@ -211,8 +228,8 @@ private:
             if (!red.ok || !green.ok || !blue.ok) {
                 return;
             }
-            const double values[] = {red.value, green.value, blue.value};
-            for (double value : values) {
+            const double color_values[] = {red.value, green.value, blue.value};
+            for (double value : color_values) {
                 if (value < 0.0 || value > 255.0) {
                     addDiagnostic("SET_COLOR values must be in [0, 255]", stmt.location);
                     break;
@@ -242,6 +259,7 @@ private:
     }
 };
 
+// 运行期表达式求值，语义检查通过后再调用。
 double evalExpr(const Expr& expr, const unordered_map<string, double>& variables) {
     if (const auto* number = dynamic_cast<const NumberExpr*>(&expr)) {
         return number->value;
@@ -275,6 +293,7 @@ double evalExpr(const Expr& expr, const unordered_map<string, double>& variables
     throw runtime_error("unsupported expression during execution");
 }
 
+// 运行期批量计算语句参数。
 vector<double> evalRuntimeArgs(const vector<ExprPtr>& args, const unordered_map<string, double>& variables) {
     vector<double> values;
     values.reserve(args.size());
@@ -284,6 +303,7 @@ vector<double> evalRuntimeArgs(const vector<ExprPtr>& args, const unordered_map<
     return values;
 }
 
+// 将 SET_COLOR 表达式求值并转成整数 RGB。
 Color toColor(const SetColorStmt& stmt, const unordered_map<string, double>& variables) {
     const int red = static_cast<int>(lround(evalExpr(*stmt.red, variables)));
     const int green = static_cast<int>(lround(evalExpr(*stmt.green, variables)));
@@ -291,10 +311,12 @@ Color toColor(const SetColorStmt& stmt, const unordered_map<string, double>& var
     return {red, green, blue};
 }
 
+// 生成 SVG 颜色字符串。
 string colorToSvg(const Color& color) {
     return "rgb(" + to_string(color.red) + "," + to_string(color.green) + "," + to_string(color.blue) + ")";
 }
 
+// 把一条绘图命令渲染成 SVG 元素。
 string renderCommand(const DrawCommand& command) {
     const string color = colorToSvg(command.color);
     const string transform = command.transform.toSvg();
@@ -337,23 +359,29 @@ string renderCommand(const DrawCommand& command) {
 
 }  // namespace
 
+// 数字表达式节点构造。
 NumberExpr::NumberExpr(double value_in, SourceLocation loc) : Expr(loc), value(value_in) {}
 
+// 输出数字表达式。
 string NumberExpr::dump(int indent) const {
     ostringstream out;
     out << indentText(indent) << "Number(" << value << ")";
     return out.str();
 }
 
+// 变量表达式节点构造。
 VariableExpr::VariableExpr(string name_in, SourceLocation loc) : Expr(loc), name(std::move(name_in)) {}
 
+// 输出变量表达式。
 string VariableExpr::dump(int indent) const {
     return indentText(indent) + "Variable(" + name + ")";
 }
 
+// 一元表达式节点构造。
 UnaryExpr::UnaryExpr(TokenKind op_in, ExprPtr operand_in, SourceLocation loc)
     : Expr(loc), op(op_in), operand(std::move(operand_in)) {}
 
+// 输出一元表达式。
 string UnaryExpr::dump(int indent) const {
     ostringstream out;
     out << indentText(indent) << "Unary(" << tokenKindName(op) << ")\n";
@@ -361,9 +389,11 @@ string UnaryExpr::dump(int indent) const {
     return out.str();
 }
 
+// 二元表达式节点构造。
 BinaryExpr::BinaryExpr(TokenKind op_in, ExprPtr left_in, ExprPtr right_in, SourceLocation loc)
     : Expr(loc), op(op_in), left(std::move(left_in)), right(std::move(right_in)) {}
 
+// 输出二元表达式。
 string BinaryExpr::dump(int indent) const {
     ostringstream out;
     out << indentText(indent) << "Binary(" << tokenKindName(op) << ")\n";
@@ -372,9 +402,11 @@ string BinaryExpr::dump(int indent) const {
     return out.str();
 }
 
+// LET 语句节点构造。
 LetStmt::LetStmt(string name_in, ExprPtr value_in, SourceLocation loc)
     : Stmt(loc), name(std::move(name_in)), value(std::move(value_in)) {}
 
+// 输出 LET 语句。
 string LetStmt::dump(int indent) const {
     ostringstream out;
     out << indentText(indent) << "Let(" << name << ")\n";
@@ -382,9 +414,11 @@ string LetStmt::dump(int indent) const {
     return out.str();
 }
 
+// SET_COLOR 语句节点构造。
 SetColorStmt::SetColorStmt(ExprPtr red_in, ExprPtr green_in, ExprPtr blue_in, SourceLocation loc)
     : Stmt(loc), red(std::move(red_in)), green(std::move(green_in)), blue(std::move(blue_in)) {}
 
+// 输出 SET_COLOR 语句。
 string SetColorStmt::dump(int indent) const {
     ostringstream out;
     out << indentText(indent) << "SetColor\n";
@@ -394,42 +428,51 @@ string SetColorStmt::dump(int indent) const {
     return out.str();
 }
 
+// 图形语句节点构造。
 ShapeStmt::ShapeStmt(ShapeKind kind_in, vector<ExprPtr> args_in, SourceLocation loc)
     : Stmt(loc), kind(kind_in), args(std::move(args_in)) {}
 
+// 输出图形语句。
 string ShapeStmt::dump(int indent) const {
     ostringstream out;
     out << indentText(indent) << "Shape(" << shapeKindName(kind) << ")";
     if (!args.empty()) {
-        out << "\n" << dumpArgs(args, indent);
+        out << "\n" << dumpExpressionList(args, indent);
     }
     return out.str();
 }
 
+// 变换语句节点构造。
 TransformStmt::TransformStmt(TransformKind kind_in, vector<ExprPtr> args_in, SourceLocation loc)
     : Stmt(loc), kind(kind_in), args(std::move(args_in)) {}
 
+// 输出变换语句。
 string TransformStmt::dump(int indent) const {
     ostringstream out;
     out << indentText(indent) << "Transform(" << transformKindName(kind) << ")";
     if (!args.empty()) {
-        out << "\n" << dumpArgs(args, indent);
+        out << "\n" << dumpExpressionList(args, indent);
     }
     return out.str();
 }
 
+// PUSH 语句节点构造。
 PushStmt::PushStmt(SourceLocation loc) : Stmt(loc) {}
 
+// 输出 PUSH 语句。
 string PushStmt::dump(int indent) const {
     return indentText(indent) + "Push";
 }
 
+// POP 语句节点构造。
 PopStmt::PopStmt(SourceLocation loc) : Stmt(loc) {}
 
+// 输出 POP 语句。
 string PopStmt::dump(int indent) const {
     return indentText(indent) + "Pop";
 }
 
+// 输出整棵 AST。
 string Program::dump() const {
     ostringstream out;
     out << "Program\n";
@@ -439,6 +482,7 @@ string Program::dump() const {
     return out.str();
 }
 
+// 图形枚举转名称。
 string shapeKindName(ShapeKind kind) {
     switch (kind) {
         case ShapeKind::Line: return "LINE";
@@ -450,6 +494,7 @@ string shapeKindName(ShapeKind kind) {
     return "UNKNOWN_SHAPE";
 }
 
+// 变换枚举转名称。
 string transformKindName(TransformKind kind) {
     switch (kind) {
         case TransformKind::Translate: return "TRANSLATE";
@@ -459,6 +504,7 @@ string transformKindName(TransformKind kind) {
     return "UNKNOWN_TRANSFORM";
 }
 
+// token 枚举转名称。
 string tokenKindName(TokenKind kind) {
     switch (kind) {
         case TokenKind::End: return "END";
@@ -490,6 +536,7 @@ string tokenKindName(TokenKind kind) {
     return "UNKNOWN";
 }
 
+// 格式化 token 序列，用于 --dump-tokens 和测试对比。
 string formatTokens(const vector<Token>& tokens) {
     ostringstream out;
     out << fixed << setprecision(6);
@@ -506,9 +553,11 @@ string formatTokens(const vector<Token>& tokens) {
     return out.str();
 }
 
+// 构造带位置的解析错误。
 ParseError::ParseError(string message, SourceLocation location_in)
     : runtime_error(std::move(message)), location(location_in) {}
 
+// 解析命令行传入的前端模式。
 FrontendMode parseFrontendMode(const string& mode) {
     if (mode == "manual") {
         return FrontendMode::Manual;
@@ -519,26 +568,32 @@ FrontendMode parseFrontendMode(const string& mode) {
     throw invalid_argument("unsupported mode: " + mode);
 }
 
+// 前端模式转字符串。
 string frontendModeName(FrontendMode mode) {
     return mode == FrontendMode::Manual ? "manual" : "bison";
 }
 
+// 按模式选择语法分析入口。
 Program parseFile(FrontendMode mode, const string& path) {
     return mode == FrontendMode::Manual ? parseManualFile(path) : parseBisonFile(path);
 }
 
+// 按模式选择词法分析入口。
 vector<Token> tokenizeFile(FrontendMode mode, const string& path) {
     return mode == FrontendMode::Manual ? tokenizeManualFile(path) : tokenizeFlexFile(path);
 }
 
+// 对外语义检查入口。
 vector<Diagnostic> SemanticAnalyzer::check(const Program& program) {
     return SemanticChecker().run(program);
 }
 
+// 单位矩阵。
 Matrix Matrix::identity() {
     return {};
 }
 
+// 平移矩阵。
 Matrix Matrix::translation(double dx, double dy) {
     Matrix matrix;
     matrix.e = dx;
@@ -546,6 +601,7 @@ Matrix Matrix::translation(double dx, double dy) {
     return matrix;
 }
 
+// 缩放矩阵。
 Matrix Matrix::scale(double sx, double sy) {
     Matrix matrix;
     matrix.a = sx;
@@ -553,6 +609,7 @@ Matrix Matrix::scale(double sx, double sy) {
     return matrix;
 }
 
+// 旋转矩阵，角度单位为度。
 Matrix Matrix::rotationDegrees(double degrees) {
     const double radians = degrees * M_PI / 180.0;
     Matrix matrix;
@@ -563,11 +620,13 @@ Matrix Matrix::rotationDegrees(double degrees) {
     return matrix;
 }
 
+// 输出 SVG matrix(...)。
 string Matrix::toSvg() const {
     return "matrix(" + to_string(a) + " " + to_string(b) + " " + to_string(c) + " " +
            to_string(d) + " " + to_string(e) + " " + to_string(f) + ")";
 }
 
+// 二维仿射矩阵乘法。
 Matrix multiply(const Matrix& left, const Matrix& right) {
     Matrix result;
     result.a = left.a * right.a + left.c * right.b;
@@ -579,6 +638,7 @@ Matrix multiply(const Matrix& left, const Matrix& right) {
     return result;
 }
 
+// 解释执行 AST，生成绘图场景。
 Scene Interpreter::execute(const Program& program) const {
     Scene scene;
     unordered_map<string, double> variables;
@@ -598,7 +658,12 @@ Scene Interpreter::execute(const Program& program) const {
             continue;
         }
         if (const auto* shape_stmt = dynamic_cast<const ShapeStmt*>(&stmt)) {
-            scene.commands.push_back({shape_stmt->kind, evalRuntimeArgs(shape_stmt->args, variables), current_color, current_transform});
+            scene.commands.push_back({
+                shape_stmt->kind,
+                evalRuntimeArgs(shape_stmt->args, variables),
+                current_color,
+                current_transform,
+            });
             continue;
         }
         if (const auto* transform_stmt = dynamic_cast<const TransformStmt*>(&stmt)) {
@@ -634,6 +699,7 @@ Scene Interpreter::execute(const Program& program) const {
     return scene;
 }
 
+// 将场景渲染为 SVG 文本。
 string SvgRenderer::renderToString(const Scene& scene) const {
     ostringstream out;
     out << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << scene.width
@@ -645,6 +711,7 @@ string SvgRenderer::renderToString(const Scene& scene) const {
     return out.str();
 }
 
+// 将 SVG 文本写入文件。
 void SvgRenderer::write(const Scene& scene, const string& path) const {
     ofstream out(path);
     if (!out) {

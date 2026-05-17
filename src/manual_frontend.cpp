@@ -10,6 +10,7 @@ using namespace std;
 namespace drawlang {
 namespace {
 
+// 读入完整源文件，供词法分析使用。
 string readFile(const string& path) {
     ifstream input(path);
     if (!input) {
@@ -20,10 +21,12 @@ string readFile(const string& path) {
     return buffer.str();
 }
 
+// 手写词法分析器：字符流转 token 序列。
 class ManualLexer {
 public:
     explicit ManualLexer(string source_in) : source(std::move(source_in)) {}
 
+    // 主循环：跳过空白/注释后读取下一个 token。
     vector<Token> tokenize() {
         vector<Token> tokens;
         while (!isAtEnd()) {
@@ -31,7 +34,7 @@ public:
             if (isAtEnd()) {
                 break;
             }
-            tokens.push_back(nextToken());
+            tokens.push_back(readToken());
         }
         tokens.push_back(Token{TokenKind::End, "", 0.0, location});
         return tokens;
@@ -42,18 +45,22 @@ private:
     size_t index = 0;
     SourceLocation location;
 
+    // 判断是否扫描到文件末尾。
     bool isAtEnd() const {
         return index >= source.size();
     }
 
+    // 查看当前字符，不消耗。
     char peek() const {
         return isAtEnd() ? '\0' : source[index];
     }
 
+    // 查看下一个字符，用于识别 // 注释。
     char peekNext() const {
         return (index + 1 >= source.size()) ? '\0' : source[index + 1];
     }
 
+    // 消耗一个字符并更新行列号。
     char advance() {
         const char current = source[index++];
         if (current == '\n') {
@@ -65,13 +72,14 @@ private:
         return current;
     }
 
+    // 跳过空白和两种单行注释。
     void skipTrivia() {
         while (!isAtEnd()) {
             if (isspace(static_cast<unsigned char>(peek())) != 0) {
                 advance();
                 continue;
             }
-            if (peek() == '#' ) {
+            if (peek() == '#') {
                 while (!isAtEnd() && peek() != '\n') {
                     advance();
                 }
@@ -89,11 +97,13 @@ private:
         }
     }
 
+    // 构造不带额外值的简单 token。
     Token makeSimpleToken(TokenKind kind, SourceLocation start, string lexeme) {
         return Token{kind, std::move(lexeme), 0.0, start};
     }
 
-    Token identifierOrKeyword() {
+    // 识别标识符，并判断是否是关键字。
+    Token readIdentifierOrKeyword() {
         const SourceLocation start = location;
         string lexeme;
         while (!isAtEnd() && (isalnum(static_cast<unsigned char>(peek())) != 0 || peek() == '_')) {
@@ -122,7 +132,8 @@ private:
         return Token{TokenKind::Identifier, lexeme, 0.0, start};
     }
 
-    Token number() {
+    // 识别数字字面量，支持小数点。
+    Token readNumber() {
         const SourceLocation start = location;
         string lexeme;
         bool seen_dot = false;
@@ -142,7 +153,8 @@ private:
         return Token{TokenKind::Number, lexeme, stod(lexeme), start};
     }
 
-    Token nextToken() {
+    // 读取一个 token，非法字符直接报错。
+    Token readToken() {
         const SourceLocation start = location;
         const char ch = advance();
 
@@ -161,22 +173,24 @@ private:
                 if (isalpha(static_cast<unsigned char>(ch)) != 0 || ch == '_') {
                     index -= 1;
                     location = start;
-                    return identifierOrKeyword();
+                    return readIdentifierOrKeyword();
                 }
                 if (isdigit(static_cast<unsigned char>(ch)) != 0 || ch == '.') {
                     index -= 1;
                     location = start;
-                    return number();
+                    return readNumber();
                 }
                 throw ParseError("unexpected character: " + string(1, ch), start);
         }
     }
 };
 
+// 手写递归下降语法分析器：token 序列转 AST。
 class ManualParser {
 public:
     explicit ManualParser(vector<Token> tokens_in) : tokens(std::move(tokens_in)) {}
 
+    // 解析整个程序，直到 END。
     Program parseProgram() {
         Program program;
         while (!check(TokenKind::End)) {
@@ -189,18 +203,22 @@ private:
     vector<Token> tokens;
     size_t current = 0;
 
+    // 判断当前 token 类型。
     bool check(TokenKind kind) const {
         return peek().kind == kind;
     }
 
+    // 当前 token。
     const Token& peek() const {
         return tokens[current];
     }
 
+    // 上一个已消费 token。
     const Token& previous() const {
         return tokens[current - 1];
     }
 
+    // 如果类型匹配则消费。
     bool match(TokenKind kind) {
         if (check(kind)) {
             current += 1;
@@ -209,6 +227,7 @@ private:
         return false;
     }
 
+    // 必须消费指定 token，否则抛语法错误。
     const Token& consume(TokenKind kind, const string& message) {
         if (!check(kind)) {
             throw ParseError(message + ", got " + tokenKindName(peek().kind), peek().location);
@@ -217,6 +236,7 @@ private:
         return previous();
     }
 
+    // 根据语句开头关键字分派到具体解析函数。
     StmtPtr parseStatement() {
         if (match(TokenKind::Let)) {
             return parseLet(previous().location);
@@ -259,6 +279,7 @@ private:
         throw ParseError("unexpected statement start: " + tokenKindName(peek().kind), peek().location);
     }
 
+    // 解析 LET 变量定义。
     StmtPtr parseLet(SourceLocation location) {
         const Token& identifier = consume(TokenKind::Identifier, "expected identifier after LET");
         consume(TokenKind::Assign, "expected '=' in LET statement");
@@ -267,6 +288,7 @@ private:
         return make_unique<LetStmt>(identifier.lexeme, std::move(value), location);
     }
 
+    // 解析 SET_COLOR 颜色设置。
     StmtPtr parseSetColor(SourceLocation location) {
         consume(TokenKind::LParen, "expected '(' after SET_COLOR");
         ExprPtr red = parseExpression();
@@ -279,6 +301,7 @@ private:
         return make_unique<SetColorStmt>(std::move(red), std::move(green), std::move(blue), location);
     }
 
+    // 解析固定参数个数的图形语句。
     StmtPtr parseShape(ShapeKind kind, int arity, SourceLocation location) {
         consume(TokenKind::LParen, "expected '(' after shape");
         vector<ExprPtr> args;
@@ -293,6 +316,7 @@ private:
         return make_unique<ShapeStmt>(kind, std::move(args), location);
     }
 
+    // 解析 POLYGON，可变长度参数。
     StmtPtr parsePolygon(SourceLocation location) {
         consume(TokenKind::LParen, "expected '(' after POLYGON");
         vector<ExprPtr> args;
@@ -307,6 +331,7 @@ private:
         return make_unique<ShapeStmt>(ShapeKind::Polygon, std::move(args), location);
     }
 
+    // 解析固定参数个数的变换语句。
     StmtPtr parseTransform(TransformKind kind, int arity, SourceLocation location) {
         consume(TokenKind::LParen, "expected '(' after transform");
         vector<ExprPtr> args;
@@ -321,10 +346,12 @@ private:
         return make_unique<TransformStmt>(kind, std::move(args), location);
     }
 
+    // 表达式入口。
     ExprPtr parseExpression() {
         return parseAdditive();
     }
 
+    // 解析 + 和 -，左结合。
     ExprPtr parseAdditive() {
         ExprPtr expr = parseMultiplicative();
         while (match(TokenKind::Plus) || match(TokenKind::Minus)) {
@@ -335,6 +362,7 @@ private:
         return expr;
     }
 
+    // 解析 * 和 /，左结合。
     ExprPtr parseMultiplicative() {
         ExprPtr expr = parseUnary();
         while (match(TokenKind::Star) || match(TokenKind::Slash)) {
@@ -345,6 +373,7 @@ private:
         return expr;
     }
 
+    // 解析一元负号。
     ExprPtr parseUnary() {
         if (match(TokenKind::Minus)) {
             const Token op = previous();
@@ -353,6 +382,7 @@ private:
         return parsePower();
     }
 
+    // 解析乘方，右侧允许一元表达式。
     ExprPtr parsePower() {
         ExprPtr left = parsePrimary();
         if (match(TokenKind::Caret)) {
@@ -363,6 +393,7 @@ private:
         return left;
     }
 
+    // 解析数字、变量和括号表达式。
     ExprPtr parsePrimary() {
         if (match(TokenKind::Number)) {
             return make_unique<NumberExpr>(previous().number_value, previous().location);
@@ -381,10 +412,12 @@ private:
 
 }  // namespace
 
+// 对外暴露的手写词法入口。
 vector<Token> tokenizeManualFile(const string& path) {
     return ManualLexer(readFile(path)).tokenize();
 }
 
+// 对外暴露的手写语法入口。
 Program parseManualFile(const string& path) {
     return ManualParser(tokenizeManualFile(path)).parseProgram();
 }

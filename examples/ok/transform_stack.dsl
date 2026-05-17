@@ -1,17 +1,22 @@
+# 变换栈示例：PUSH 保存，POP 恢复。
 SET_COLOR(0, 0, 0);
 LINE(30, 30, 130, 30);
 PUSH;
+# 平移后绘制矩形。
 TRANSLATE(180, 120);
 SET_COLOR(255, 120, 0);
 RECT(0, 0, 100, 60);
 PUSH;
+# 在当前平移基础上旋转。
 ROTATE(30);
 SET_COLOR(0, 120, 255);
 LINE(0, 0, 120, 0);
 POP;
+# 回到平移状态后缩放。
 SCALE(1.5, 1.5);
 SET_COLOR(40, 180, 80);
 CIRCLE(20, 20, 18);
 POP;
+# 回到初始变换。
 SET_COLOR(180, 0, 80);
 ELLIPSE(300, 220, 50, 25);

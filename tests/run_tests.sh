@@ -4,11 +4,13 @@ set -euo pipefail
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 BIN="$ROOT_DIR/drawlang"
 
+# 确认可执行文件已生成。
 if [[ ! -x "$BIN" ]]; then
   echo "missing binary: $BIN" >&2
   exit 1
 fi
 
+# 基础命令行冒烟测试：两种前端输出应一致。
 run_cli_smoke_test() {
   local out_dir="$ROOT_DIR/build/out/test_cli"
   rm -rf "$out_dir"
@@ -25,6 +27,7 @@ run_cli_smoke_test() {
   echo "cli smoke test passed"
 }
 
+# 比较手写词法和 Flex 词法的 token 输出。
 run_token_parity_test() {
   local out_dir="$ROOT_DIR/build/out/test_tokens"
   rm -rf "$out_dir"
@@ -37,6 +40,7 @@ run_token_parity_test() {
   echo "token parity test passed"
 }
 
+# 比较手写语法和 Bison 语法的 AST 输出。
 run_ast_parity_test() {
   local out_dir="$ROOT_DIR/build/out/test_ast"
   rm -rf "$out_dir"
@@ -51,6 +55,7 @@ run_ast_parity_test() {
   echo "ast parity test passed"
 }
 
+# 检查某个错误样例是否按预期失败。
 check_semantic_error() {
   local mode=$1
   local input=$2
@@ -66,6 +71,7 @@ check_semantic_error() {
   grep -qi "$pattern" "$log"
 }
 
+# 覆盖语义错误和语法错误路径。
 run_error_path_tests() {
   local out_dir="$ROOT_DIR/build/out/test_errors"
   rm -rf "$out_dir"
@@ -94,6 +100,7 @@ run_error_path_tests() {
   echo "error path tests passed"
 }
 
+# 覆盖命令行参数错误路径。
 run_cli_error_tests() {
   local out_dir="$ROOT_DIR/build/out/test_cli_errors"
   rm -rf "$out_dir"
@@ -120,6 +127,7 @@ run_cli_error_tests() {
   echo "cli error tests passed"
 }
 
+# 顺序执行全部测试。
 run_cli_smoke_test
 run_token_parity_test
 run_ast_parity_test

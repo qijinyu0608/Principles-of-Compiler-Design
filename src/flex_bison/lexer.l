@@ -7,6 +7,8 @@
 
 #include "frontend.hpp"
 #include "fb_parser.hpp"
+
+/* Flex 词法规则：识别源码并返回 Bison token。 */
 %}
 
 %%
@@ -28,11 +30,13 @@
 "PUSH"                  { drawlang::fb::makeCurrentToken(drawlang::TokenKind::Push, yytext); return PUSH; }
 "POP"                   { drawlang::fb::makeCurrentToken(drawlang::TokenKind::Pop, yytext); return POP; }
 [0-9]+(\.[0-9]+)?       {
+                            /* 数字 token 同时传递数值给 Bison。 */
                             drawlang::fb::makeCurrentToken(drawlang::TokenKind::Number, yytext, std::atof(yytext));
                             fb_lval.number = std::atof(yytext);
                             return NUMBER;
                         }
 [A-Za-z_][A-Za-z0-9_]*  {
+                            /* 非关键字标识符传递原文。 */
                             drawlang::fb::makeCurrentToken(drawlang::TokenKind::Identifier, yytext);
                             fb_lval.text = strdup(yytext);
                             return IDENTIFIER;
@@ -48,6 +52,7 @@
 "/"                     { drawlang::fb::makeCurrentToken(drawlang::TokenKind::Slash, yytext); return SLASH; }
 "^"                     { drawlang::fb::makeCurrentToken(drawlang::TokenKind::Caret, yytext); return CARET; }
 .                       {
+                            /* 未知字符直接记录解析错误。 */
                             drawlang::fb::recordParseError(std::string("unexpected character: ") + yytext,
                                                            {drawlang::fb::g_line, drawlang::fb::g_column});
                             drawlang::fb::scannerAdvance(yytext);
