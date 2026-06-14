@@ -13,12 +13,44 @@
 
 - 支持变量定义：`LET`
 - 支持算术表达式：`+`、`-`、`*`、`/`、`^`
-- 支持颜色设置：`SET_COLOR`
-- 支持基本图形绘制：`LINE`、`RECT`、`CIRCLE`、`ELLIPSE`、`POLYGON`
+- 支持描边颜色和填充颜色设置：`SET_COLOR`、`SET_FILL`
+- 支持基本和扩展图形绘制：`LINE`、`RECT`、`ROUND_RECT`、`CIRCLE`、`ELLIPSE`、`POLYGON`、`ARC`、`BEZIER`、`STAR`、`TEXT`
 - 支持坐标变换：`TRANSLATE`、`ROTATE`、`SCALE`
 - 支持变换栈：`PUSH`、`POP`
-- 支持语义错误检查：未定义变量、除零、颜色越界、半径或尺寸非法、多边形点数不足、变换栈下溢等
+- 支持语义错误检查：未定义变量、除零、颜色越界、半径或尺寸非法、多边形点数不足、星形角数非法、文字字号非法、变换栈下溢等
 - 支持输出 token 序列和 AST，便于课程报告展示词法和语法分析结果
+
+常用绘图语句格式如下：
+
+```text
+LINE(x1, y1, x2, y2);
+RECT(x, y, width, height);
+ROUND_RECT(x, y, width, height, rx, ry);
+CIRCLE(cx, cy, r);
+ELLIPSE(cx, cy, rx, ry);
+POLYGON(x1, y1, x2, y2, ...);
+ARC(cx, cy, r, startAngle, endAngle);
+BEZIER(x1, y1, x2, y2, x3, y3, x4, y4);
+STAR(cx, cy, outerR, innerR, points);
+TEXT(x, y, size, "content");
+```
+
+说明：`BEZIER` 使用三阶贝塞尔曲线；`TEXT` 的内容必须写成双引号字符串。`SET_FILL` 只影响 `RECT`、`ROUND_RECT`、`CIRCLE`、`ELLIPSE`、`POLYGON`、`STAR` 等封闭图形；`LINE`、`ARC`、`BEZIER` 和 `TEXT` 不使用图形填充色。
+
+参数含义说明：
+
+- `LINE(x1, y1, x2, y2)`：绘制直线。`x1, y1` 是起点坐标，`x2, y2` 是终点坐标。直线只使用当前 `SET_COLOR` 设置的描边颜色，不使用 `SET_FILL`。
+- `RECT(x, y, width, height)`：绘制矩形。`x, y` 是矩形左上角坐标，`width` 是宽度，`height` 是高度。`width` 和 `height` 必须大于 0。
+- `ROUND_RECT(x, y, width, height, rx, ry)`：绘制圆角矩形。`x, y` 是左上角坐标，`width, height` 是宽和高，`rx` 是水平方向圆角半径，`ry` 是垂直方向圆角半径。`width` 和 `height` 必须大于 0，`rx` 和 `ry` 不能为负数。
+- `CIRCLE(cx, cy, r)`：绘制圆。`cx, cy` 是圆心坐标，`r` 是半径。`r` 必须大于 0。
+- `ELLIPSE(cx, cy, rx, ry)`：绘制椭圆。`cx, cy` 是椭圆中心坐标，`rx` 是水平方向半径，`ry` 是垂直方向半径。`rx` 和 `ry` 都必须大于 0。
+- `POLYGON(x1, y1, x2, y2, ...)`：绘制多边形。每两个参数组成一个点，例如 `(x1, y1)`、`(x2, y2)`。至少需要 3 个点，也就是至少 6 个数字；参数总数必须是偶数。程序会按点的顺序连线，并自动从最后一个点连回第一个点。
+- `ARC(cx, cy, r, startAngle, endAngle)`：绘制圆弧。`cx, cy` 是圆心坐标，`r` 是半径，`startAngle` 是起始角度，`endAngle` 是结束角度。角度单位是度，0 度在圆心右侧，角度增大时按 SVG 坐标系方向绘制。`r` 必须大于 0，起始角度和结束角度不能相同。
+- `BEZIER(x1, y1, x2, y2, x3, y3, x4, y4)`：绘制三阶贝塞尔曲线。`x1, y1` 是起点，`x2, y2` 是第一个控制点，`x3, y3` 是第二个控制点，`x4, y4` 是终点。两个控制点不一定在曲线上，主要用来控制曲线的弯曲方向和弯曲程度。
+- `STAR(cx, cy, outerR, innerR, points)`：绘制星形。`cx, cy` 是星形中心坐标，`outerR` 是外半径，控制星形尖角到中心的距离；`innerR` 是内半径，控制凹进去的点到中心的距离；`points` 是星形角数，必须是至少 3 的整数。常见五角星可以写 `STAR(cx, cy, outerR, innerR, 5)`。
+- `TEXT(x, y, size, "content")`：绘制文字。`x, y` 是文字基线起点位置，不是文字外框左上角；`size` 是字号，必须大于 0；`content` 是文字内容，必须放在英文双引号中。文字颜色使用当前 `SET_COLOR`，不使用 `SET_FILL`。
+
+坐标系说明：画布默认大小是 `800 x 600`，原点 `(0, 0)` 在左上角，`x` 轴向右增大，`y` 轴向下增大。例如 `(100, 50)` 表示距离左边 100、距离上边 50 的位置。
 
 ## 目录结构
 
@@ -40,11 +72,16 @@
 │       └── adapter.cpp              # Flex/Bison 与项目 AST、统一前端接口之间的适配层
 ├── examples                         # 示例绘图语言源程序
 │   ├── ok                           # 正确样例，可生成 SVG 图形
+│   │   ├── advanced_shapes.dsl      # 扩展图形示例：圆角矩形、圆弧、贝塞尔曲线、星形、文字
 │   │   ├── basic_shapes.dsl         # 基本图形示例：圆、矩形、直线、椭圆、多边形
+│   │   ├── fill_shapes.dsl          # 填充颜色示例：封闭图形填充和直线无填充
 │   │   ├── transform_stack.dsl      # 变换栈示例：PUSH、POP、平移、旋转、缩放
 │   │   └── variables.dsl            # 变量和算术表达式示例
 │   └── error                        # 错误样例，用于测试语法和语义错误处理
-│       ├── invalid_color.dsl        # 颜色值越界错误
+│       ├── invalid_color.dsl        # 描边颜色值越界错误
+│       ├── invalid_fill.dsl         # 填充颜色值越界错误
+│       ├── invalid_star.dsl         # 星形角数非法错误
+│       ├── invalid_text_size.dsl    # 文字字号非法错误
 │       ├── negative_radius.dsl      # 圆半径为负数错误
 │       ├── polygon_too_few_points.dsl # 多边形点数不足错误
 │       ├── pop_underflow.dsl        # 变换栈 POP 下溢错误
@@ -82,12 +119,17 @@
 ### examples/ok 目录
 
 - `examples/ok/basic_shapes.dsl`：正确样例，展示圆、矩形、直线、椭圆和多边形等基本图形绘制。
+- `examples/ok/advanced_shapes.dsl`：正确样例，展示圆角矩形、圆弧、三阶贝塞尔曲线、星形和文字。
+- `examples/ok/fill_shapes.dsl`：正确样例，展示 `SET_FILL` 填充封闭图形，以及直线仍然不参与填充。
 - `examples/ok/transform_stack.dsl`：正确样例，展示 `PUSH`、`POP`、平移、旋转和缩放等变换功能。
 - `examples/ok/variables.dsl`：正确样例，展示变量定义和表达式计算。
 
 ### examples/error 目录
 
-- `examples/error/invalid_color.dsl`：错误样例，测试颜色值越界。
+- `examples/error/invalid_color.dsl`：错误样例，测试描边颜色值越界。
+- `examples/error/invalid_fill.dsl`：错误样例，测试填充颜色值越界。
+- `examples/error/invalid_star.dsl`：错误样例，测试星形角数必须是至少 3 的整数。
+- `examples/error/invalid_text_size.dsl`：错误样例，测试文字字号必须为正数。
 - `examples/error/negative_radius.dsl`：错误样例，测试圆半径为负数。
 - `examples/error/polygon_too_few_points.dsl`：错误样例，测试多边形点数不足。
 - `examples/error/pop_underflow.dsl`：错误样例，测试变换栈下溢。
@@ -151,7 +193,8 @@ drawlang
 ```bash
 ./drawlang --mode manual examples/ok/basic_shapes.dsl basic_manual.svg
 ./drawlang --mode bison examples/ok/basic_shapes.dsl basic_bison.svg
-./drawlang --dump-tokens --mode bison examples/ok/variables.dsl unused.svg
+- 以下的svg都是占位符
+./drawlang --dump-tokens --mode bison examples/ok/variables.dsl unused.svg 
 ./drawlang --dump-ast --mode bison examples/ok/variables.dsl unused.svg
 ```
 
@@ -186,21 +229,28 @@ nano my_picture.dsl
 
 ```text
 SET_COLOR(255, 0, 0);
+SET_FILL(255, 220, 220);
 CIRCLE(120, 120, 50);
 
 SET_COLOR(0, 120, 255);
+SET_FILL(220, 240, 255);
 RECT(220, 80, 140, 90);
 
 SET_COLOR(0, 180, 80);
 LINE(40, 250, 360, 250);
+
+SET_COLOR(30, 30, 30);
+TEXT(90, 310, 24, "DrawLang");
 ```
 
 说明：
 
-- `SET_COLOR(255, 0, 0);` 设置当前颜色为红色。
+- `SET_COLOR(255, 0, 0);` 设置当前描边颜色为红色。
+- `SET_FILL(255, 220, 220);` 设置当前填充颜色，后续封闭图形会使用该颜色填充。
 - `CIRCLE(120, 120, 50);` 画一个圆心为 `(120, 120)`、半径为 `50` 的圆。
 - `RECT(220, 80, 140, 90);` 画一个左上角为 `(220, 80)`、宽 `140`、高 `90` 的矩形。
 - `LINE(40, 250, 360, 250);` 画一条从 `(40, 250)` 到 `(360, 250)` 的直线。
+- `TEXT(90, 310, 24, "DrawLang");` 在 `(90, 310)` 位置绘制字号为 `24` 的文字。
 
 ### 第三步：编译解释器
 
@@ -259,7 +309,7 @@ cd "/Users/qijinyu.0608/Documents/Principles of Compiler Design"
 nano my_picture.dsl
 ```
 
-作用：用终端文本编辑器新建或编辑绘图语言源程序。`.dsl` 是本项目约定的绘图脚本文件后缀，里面写 `SET_COLOR`、`CIRCLE`、`RECT` 等绘图命令。
+作用：用终端文本编辑器新建或编辑绘图语言源程序。`.dsl` 是本项目约定的绘图脚本文件后缀，里面写 `SET_COLOR`、`SET_FILL`、`CIRCLE`、`RECT`、`BEZIER`、`TEXT` 等绘图命令。
 
 ### `make`
 
@@ -390,12 +440,13 @@ make clean
 ./drawlang --dump-ast --mode bison examples/ok/transform_stack.dsl unused.svg
 ```
 
-该命令会把语法分析后得到的 AST 抽象语法树输出到终端，可用于课程报告中的语法分析结果展示。AST 会省略括号、逗号、分号等辅助符号，只保留程序真正的结构，例如变量定义、颜色设置、图形绘制、坐标变换和表达式运算。
+该命令会把语法分析后得到的 AST 抽象语法树输出到终端，可用于课程报告中的语法分析结果展示。AST 会省略括号、逗号、分号等辅助符号，只保留程序真正的结构，例如变量定义、描边/填充颜色设置、图形绘制、坐标变换和表达式运算。
 
 例如：
 
 ```text
 SET_COLOR(255, 0, 0);
+SET_FILL(255, 220, 220);
 CIRCLE(120, 120, 50);
 ```
 
@@ -407,6 +458,10 @@ Program
     Number(255)
     Number(0)
     Number(0)
+  SetFill
+    Number(255)
+    Number(220)
+    Number(220)
   Shape(CIRCLE)
     Number(120)
     Number(120)
